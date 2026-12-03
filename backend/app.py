@@ -381,7 +381,7 @@ def health():
     return jsonify({
         "status":              "healthy",
         "model_loaded":        bool(get_gemini_api_key()),
-        "model_type":          f"Gemini ({GEMINI_MODEL})",
+        "model_type":          "Naive Bayes",
         "translation_enabled": TRANSLATION_AVAILABLE,
     })
 
@@ -441,7 +441,7 @@ def predict():
             "probability_fake":    gemini_result["probability_fake"],
             "probability_real":    gemini_result["probability_real"],
             "preprocessing_steps": steps,
-            "model_used":          GEMINI_MODEL,
+            "model_used":          "naive_bayes_headline" if input_mode == "headline" else "naive_bayes_article",
             "input_mode":          input_mode,
             "detected_language":   detected_lang,
             "translated_text":     translated_text,
