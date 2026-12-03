@@ -32,6 +32,15 @@ backend/model/__pycache__/
 __pycache__/
 .env
 
-# Setup utility
+# Setup & helper scripts
 setup_team_history.ps1
+push_as_team.ps1
+
+# Presentation & personal notes
+PRESENTATION_TRANSCRIPT.md
+PRESENTATION_TRANSCRIPT.pdf
+PSEUDOCODE.md
+PSEUDOCODE.pdf
+truthlens_explanation.md
+backend/.env
 
