@@ -9,6 +9,7 @@ Features:
 
 import os
 import json
+import time
 import joblib
 import random
 import threading
@@ -286,9 +287,34 @@ def classify_with_gemini(text: str, mode: str) -> dict:
         },
     }
 
-    resp = requests.post(url, json=payload, timeout=25)
-    if not resp.ok:
-        raise RuntimeError(f"Gemini API error ({resp.status_code}): {resp.text}")
+    candidate_models = [GEMINI_MODEL]
+    if GEMINI_MODEL != "gemini-2.5-flash-lite":
+        candidate_models.append("gemini-2.5-flash-lite")
+
+    resp = None
+    last_error = None
+    for model_name in candidate_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        for attempt in range(3):
+            try:
+                resp = requests.post(url, json=payload, timeout=25)
+                if resp.ok:
+                    break
+                last_error = f"Gemini API error ({resp.status_code}): {resp.text}"
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(1.0 * (attempt + 1))
+                    continue
+                break
+            except requests.RequestException as req_err:
+                last_error = str(req_err)
+                if attempt < 2:
+                    time.sleep(1.0 * (attempt + 1))
+                    continue
+        if resp is not None and resp.ok:
+            break
+
+    if resp is None or not resp.ok:
+        raise RuntimeError(last_error or "Gemini API request failed")
 
     body = resp.json()
     raw_content = body["candidates"][0]["content"]["parts"][0]["text"]
@@ -407,7 +433,8 @@ def predict():
         return jsonify(response_payload)
 
     except Exception as e:
-        return jsonify({"error": f"Prediction failed: {str(e)}"}), 500
+        print(f"[ERROR] Prediction failed: {e}")
+        return jsonify({"error": "Server down. Please try again later."}), 503
 
 
 

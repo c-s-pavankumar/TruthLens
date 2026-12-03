@@ -39,8 +39,10 @@ push_as_team.ps1
 # Presentation & personal notes
 PRESENTATION_TRANSCRIPT.md
 PRESENTATION_TRANSCRIPT.pdf
+CICD_PRESENTATION_TRANSCRIPT.pdf
 PSEUDOCODE.md
 PSEUDOCODE.pdf
 truthlens_explanation.md
 backend/.env
+*.pdf
 
