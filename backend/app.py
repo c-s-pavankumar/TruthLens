@@ -12,6 +12,7 @@ import json
 import joblib
 import random
 import threading
+import requests
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -225,6 +226,120 @@ def demo_predict(text: str, mode: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Gemini API configuration & classification
+# ---------------------------------------------------------------------------
+
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+
+def get_gemini_api_key() -> str | None:
+    """Read GEMINI_API_KEY from environment or backend/.env."""
+    key = os.environ.get("GEMINI_API_KEY")
+    if key:
+        return key.strip()
+
+    env_paths = [
+        os.path.join(os.path.dirname(__file__), ".env"),
+        os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"),
+    ]
+    for env_path in env_paths:
+        if os.path.exists(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    if k.strip() == "GEMINI_API_KEY":
+                        return v.strip().strip('"').strip("'")
+    return None
+
+
+def classify_with_gemini(text: str, mode: str) -> dict:
+    """
+    Forward the news text to the Gemini API and return truth/fake scores.
+    """
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise RuntimeError(
+            "GEMINI_API_KEY is not set. Add it to backend/.env or set the GEMINI_API_KEY environment variable."
+        )
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+
+    prompt = (
+        f"You are a fact-checking and fake-news detection assistant.\n"
+        f"Analyze the following news {mode} and estimate how likely it is to be REAL vs FAKE.\n"
+        f"Return ONLY a JSON object with these exact keys:\n"
+        f'- "probability_real": number from 5 to 95 (never 0 or 100)\n'
+        f'- "probability_fake": number from 5 to 95 (must equal 100 - probability_real)\n'
+        f'- "prediction": one of "REAL", "FAKE", or "SUSPICIOUS"\n'
+        f'- "reason": brief 1-sentence explanation of the score\n\n'
+        f"News {mode}:\n{text}"
+    )
+
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+        },
+    }
+
+    resp = requests.post(url, json=payload, timeout=25)
+    if not resp.ok:
+        raise RuntimeError(f"Gemini API error ({resp.status_code}): {resp.text}")
+
+    body = resp.json()
+    raw_content = body["candidates"][0]["content"]["parts"][0]["text"]
+    parsed = json.loads(raw_content)
+
+    prob_real = float(parsed.get("probability_real", 50.0))
+    prob_fake = float(parsed.get("probability_fake", 100.0 - prob_real))
+
+    # Clamp and normalize so probabilities always sum to 100 and stay within [5, 95]
+    prob_real = min(max(prob_real, 0.0), 100.0)
+    prob_fake = min(max(prob_fake, 0.0), 100.0)
+    total = prob_real + prob_fake
+    if total > 0:
+        prob_real = (prob_real / total) * 100.0
+        prob_fake = 100.0 - prob_real
+    else:
+        prob_real, prob_fake = 50.0, 50.0
+
+    if prob_real > 95.0:
+        prob_real = 95.0
+        prob_fake = 5.0
+    elif prob_fake > 95.0:
+        prob_fake = 95.0
+        prob_real = 5.0
+
+    prediction = str(parsed.get("prediction", "")).upper().strip()
+    if prediction not in ("REAL", "FAKE", "SUSPICIOUS"):
+        if prob_fake >= 70.0:
+            prediction = "FAKE"
+        elif prob_real >= 70.0:
+            prediction = "REAL"
+        else:
+            prediction = "SUSPICIOUS"
+
+    if prediction == "REAL":
+        confidence = prob_real
+    elif prediction == "FAKE":
+        confidence = prob_fake
+    else:
+        confidence = max(prob_real, prob_fake)
+
+    return {
+        "prediction": prediction,
+        "confidence": round(confidence, 2),
+        "probability_real": round(prob_real, 2),
+        "probability_fake": round(prob_fake, 2),
+        "reason": str(parsed.get("reason", "")).strip() or None,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
 
@@ -232,8 +347,8 @@ def demo_predict(text: str, mode: str) -> dict:
 def health():
     return jsonify({
         "status":              "healthy",
-        "model_loaded":        model_article is not None,
-        "model_type":          "Naive Bayes",
+        "model_loaded":        bool(get_gemini_api_key()),
+        "model_type":          f"Gemini ({GEMINI_MODEL})",
         "translation_enabled": TRANSLATION_AVAILABLE,
     })
 
@@ -241,7 +356,7 @@ def health():
 @app.route('/api/predict', methods=['POST'])
 def predict():
     """
-    Predict whether news text is REAL or FAKE.
+    Predict whether news text is REAL or FAKE using the Gemini API.
 
     Body (JSON):
       {
@@ -269,52 +384,27 @@ def predict():
     # --- Step 1: Translate if Kannada ---
     text, detected_lang, translated_text = translate_if_kannada(raw_text)
 
-    # Pick the right model for this mode
-    active_model = model_headline if input_mode == 'headline' else model_article
-
-    # --- Step 2: Demo mode if no model loaded ---
-    if active_model is None:
-        result = demo_predict(text, input_mode)
-        result['detected_language'] = detected_lang
-        result['translated_text']   = translated_text
-        result['db_verification']   = verify_headline(text)
-        return jsonify(result)
-
-    # --- Step 4: Preprocess ---
+    # --- Step 2: Preprocess & classify via Gemini API ---
     try:
-        processed_text = preprocess_for_mode(text, input_mode)
-        steps          = preprocessor.get_preprocessing_steps(text)
+        steps = preprocessor.get_preprocessing_steps(text)
+        gemini_result = classify_with_gemini(text, input_mode)
 
-        # --- Step 5: Classify ---
-        probabilities    = active_model.predict_proba([processed_text])[0]
-        probability_real = float(probabilities[0])
-        probability_fake = float(probabilities[1])
-
-        if probability_fake >= 0.80:
-            prediction, confidence = "FAKE", probability_fake
-        elif probability_real >= 0.80:
-            prediction, confidence = "REAL", probability_real
-        else:
-            prediction, confidence = "SUSPICIOUS", max(probability_fake, probability_real)
-
-        # Indicate which model was actually used
-        model_name = (
-            "naive_bayes_headline" if input_mode == 'headline' and model_headline is not model_article
-            else "naive_bayes_article"
-        )
-
-        return jsonify({
-            "prediction":          prediction,
-            "confidence":          round(confidence * 100, 2),
-            "probability_fake":    round(probability_fake * 100, 2),
-            "probability_real":    round(probability_real * 100, 2),
+        response_payload = {
+            "prediction":          gemini_result["prediction"],
+            "confidence":          gemini_result["confidence"],
+            "probability_fake":    gemini_result["probability_fake"],
+            "probability_real":    gemini_result["probability_real"],
             "preprocessing_steps": steps,
-            "model_used":          model_name,
+            "model_used":          GEMINI_MODEL,
             "input_mode":          input_mode,
             "detected_language":   detected_lang,
             "translated_text":     translated_text,
             "db_verification":     verify_headline(text),
-        })
+        }
+        if gemini_result.get("reason"):
+            response_payload["note"] = gemini_result["reason"]
+
+        return jsonify(response_payload)
 
     except Exception as e:
         return jsonify({"error": f"Prediction failed: {str(e)}"}), 500

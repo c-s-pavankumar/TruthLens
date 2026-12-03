@@ -101,7 +101,11 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
 
             {/* Model badge */}
             <span className="px-3 py-1.5 rounded-lg bg-secondary/10 text-secondary font-semibold text-xs border border-secondary/20">
-              Model: {result.model_used === "demo_naive_bayes" ? "Demo" : "Naive Bayes"}
+              Model: {result.model_used === "demo_naive_bayes"
+                ? "Demo"
+                : result.model_used.startsWith("gemini")
+                ? `Gemini (${result.model_used})`
+                : "Naive Bayes"}
             </span>
 
             {result.note && (
