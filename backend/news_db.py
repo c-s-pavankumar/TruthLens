@@ -83,15 +83,25 @@ def insert_headlines(articles: list):
 
 def get_all_headlines() -> list:
     """Return all stored headline strings."""
-    conn = get_connection()
-    rows = conn.execute("SELECT title FROM headlines").fetchall()
-    conn.close()
-    return [row['title'] for row in rows]
+    if not os.path.exists(DB_PATH):
+        return []
+    try:
+        conn = get_connection()
+        rows = conn.execute("SELECT title FROM headlines").fetchall()
+        conn.close()
+        return [row['title'] for row in rows]
+    except sqlite3.Error:
+        return []
 
 
 def get_headline_count() -> int:
     """Return total number of stored headlines."""
-    conn = get_connection()
-    count = conn.execute("SELECT COUNT(*) FROM headlines").fetchone()[0]
-    conn.close()
-    return count
+    if not os.path.exists(DB_PATH):
+        return 0
+    try:
+        conn = get_connection()
+        count = conn.execute("SELECT COUNT(*) FROM headlines").fetchone()[0]
+        conn.close()
+        return count
+    except sqlite3.Error:
+        return 0

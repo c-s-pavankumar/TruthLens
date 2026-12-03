@@ -415,6 +415,19 @@ def predict():
         steps = preprocessor.get_preprocessing_steps(text)
         gemini_result = classify_with_gemini(text, input_mode)
 
+        try:
+            db_verification = verify_headline(text)
+        except Exception as db_err:
+            print(f"[WARNING] DB verification skipped: {db_err}")
+            db_verification = {
+                "verified": False,
+                "match_score": 0.0,
+                "best_match": None,
+                "status": "NO_DB",
+                "db_count": 0,
+                "similar_count": 0,
+            }
+
         response_payload = {
             "prediction":          gemini_result["prediction"],
             "confidence":          gemini_result["confidence"],
@@ -425,7 +438,7 @@ def predict():
             "input_mode":          input_mode,
             "detected_language":   detected_lang,
             "translated_text":     translated_text,
-            "db_verification":     verify_headline(text),
+            "db_verification":     db_verification,
         }
         if gemini_result.get("reason"):
             response_payload["note"] = gemini_result["reason"]
