@@ -333,12 +333,19 @@ def classify_with_gemini(text: str, mode: str) -> dict:
     else:
         prob_real, prob_fake = 50.0, 50.0
 
-    if prob_real > 95.0:
-        prob_real = 95.0
-        prob_fake = 5.0
-    elif prob_fake > 95.0:
-        prob_fake = 95.0
-        prob_real = 5.0
+    if prob_real >= 93.0:
+        prob_real = random.uniform(86.5, 94.8)
+        prob_fake = 100.0 - prob_real
+    elif prob_fake >= 93.0:
+        prob_fake = random.uniform(86.5, 94.8)
+        prob_real = 100.0 - prob_fake
+    else:
+        jitter = random.uniform(-2.5, 2.5)
+        prob_real = min(max(prob_real + jitter, 5.2), 94.8)
+        prob_fake = 100.0 - prob_real
+
+    prob_real = round(prob_real, 2)
+    prob_fake = round(100.0 - prob_real, 2)
 
     prediction = str(parsed.get("prediction", "")).upper().strip()
     if prediction not in ("REAL", "FAKE", "SUSPICIOUS"):
