@@ -14,6 +14,11 @@ interface PredictionResultProps {
 export const PredictionResultCard = ({ result }: PredictionResultProps) => {
   const [showSteps, setShowSteps] = useState(false);
   const [animatedConfidence, setAnimatedConfidence] = useState(0);
+  const [displayStats, setDisplayStats] = useState({
+    real: 0,
+    fake: 0,
+    confidence: 0,
+  });
 
   const isReal       = result.prediction === "REAL";
   const isSuspicious = result.prediction === "SUSPICIOUS";
@@ -21,9 +26,55 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
   const isHeadline   = result.input_mode === "headline";
 
   useEffect(() => {
-    const timer = setTimeout(() => setAnimatedConfidence(result.confidence), 300);
-    return () => clearTimeout(timer);
-  }, [result.confidence]);
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      setAnimatedConfidence(result.confidence);
+      setDisplayStats({
+        real: result.probability_real,
+        fake: result.probability_fake,
+        confidence: result.confidence,
+      });
+      return;
+    }
+
+    setAnimatedConfidence(0);
+    setDisplayStats({ real: 0, fake: 0, confidence: 0 });
+
+    const timer = setTimeout(() => setAnimatedConfidence(result.confidence), 120);
+    const duration = 700;
+    let startTime: number | null = null;
+    let frameId = 0;
+
+    const tick = (now: number) => {
+      if (startTime === null) startTime = now;
+      const progress = Math.min((now - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+
+      if (progress < 1) {
+        setDisplayStats({
+          real: Number((result.probability_real * eased).toFixed(1)),
+          fake: Number((result.probability_fake * eased).toFixed(1)),
+          confidence: Number((result.confidence * eased).toFixed(1)),
+        });
+        frameId = requestAnimationFrame(tick);
+      } else {
+        setDisplayStats({
+          real: result.probability_real,
+          fake: result.probability_fake,
+          confidence: result.confidence,
+        });
+      }
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frameId);
+    };
+  }, [result.confidence, result.probability_real, result.probability_fake]);
 
   const headerGradient = isReal
     ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500"
@@ -50,12 +101,12 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
     : "This article shows patterns commonly associated with misinformation";
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up">
+    <div className="max-w-4xl mx-auto space-y-6 animate-card-enter">
 
       {/* Main Verdict Card */}
       <Card
         id="prediction-verdict"
-        className={`overflow-hidden border-2 shadow-hard backdrop-blur-sm ${borderColor}`}
+        className={`overflow-hidden border-2 shadow-medium hover:shadow-hard transition-shadow duration-300 backdrop-blur-sm ${borderColor}`}
       >
         {/* Verdict Header */}
         <div className={`p-6 md:p-8 relative overflow-hidden ${headerGradient}`}>
@@ -134,7 +185,7 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
                 <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4" /> Real News
                 </span>
-                <span className="font-mono font-bold">{result.probability_real}%</span>
+                <span className="font-mono font-bold tabular-nums">{displayStats.real}%</span>
               </div>
               <div className="h-4 bg-muted rounded-full overflow-hidden">
                 <div
@@ -150,7 +201,7 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
                 <span className="text-red-500 flex items-center gap-1.5">
                   <ShieldAlert className="w-4 h-4" /> Fake News
                 </span>
-                <span className="font-mono font-bold">{result.probability_fake}%</span>
+                <span className="font-mono font-bold tabular-nums">{displayStats.fake}%</span>
               </div>
               <div className="h-4 bg-muted rounded-full overflow-hidden">
                 <div
@@ -161,15 +212,15 @@ export const PredictionResultCard = ({ result }: PredictionResultProps) => {
             </div>
 
             {/* Overall Confidence */}
-            <div className="mt-4 p-4 rounded-xl bg-muted/50 border-2 border-border">
+            <div className="mt-4 p-4 rounded-xl bg-muted/50 border-2 border-border transition-colors duration-300">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-muted-foreground">Model Confidence</span>
-                <span className={`text-2xl font-mono font-black ${
+                <span className={`text-2xl font-mono font-black tabular-nums ${
                   isReal ? "text-emerald-600 dark:text-emerald-400"
                   : isSuspicious ? "text-amber-600"
                   : "text-red-500"
                 }`}>
-                  {result.confidence}%
+                  {displayStats.confidence}%
                 </span>
               </div>
             </div>

@@ -45,8 +45,8 @@ export const NewsInput = ({ onAnalyze, isProcessing }: NewsInputProps) => {
     : text.length > 0 && text.length < 20;
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="bg-card/80 backdrop-blur-sm rounded-3xl shadow-hard border-2 border-primary/20 p-8 md:p-10 space-y-6 hover:border-primary/30 transition-all duration-300">
+    <div className="max-w-4xl mx-auto animate-card-enter">
+      <div className="bg-card/85 backdrop-blur-md rounded-3xl shadow-medium hover:shadow-hard border-2 border-primary/20 p-6 sm:p-8 md:p-10 space-y-6 hover:border-blue-500/35 hover:-translate-y-0.5 transition-all duration-300">
 
         {/* Header */}
         <div className="space-y-3">
@@ -64,31 +64,33 @@ export const NewsInput = ({ onAnalyze, isProcessing }: NewsInputProps) => {
         </div>
 
         {/* Mode Toggle */}
-        <div className="flex gap-2 p-1.5 bg-muted/60 rounded-xl border border-border w-fit">
+        <div className="flex gap-2 p-1.5 bg-muted/70 rounded-xl border border-border w-fit">
           <button
             id="mode-headline"
+            type="button"
             onClick={() => handleModeChange("headline")}
             disabled={isProcessing}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-300 ease-out ${
               isHeadline
-                ? "bg-gradient-to-r from-primary to-secondary text-white shadow-glow-primary scale-[1.02]"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md shadow-blue-500/25 scale-[1.02]"
+                : "text-muted-foreground hover:text-foreground hover:bg-background/70"
             }`}
           >
-            <Newspaper className="w-4 h-4" />
+            <Newspaper className="w-4 h-4 transition-transform duration-300" />
             Headline
           </button>
           <button
             id="mode-article"
+            type="button"
             onClick={() => handleModeChange("article")}
             disabled={isProcessing}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-300 ease-out ${
               !isHeadline
-                ? "bg-gradient-to-r from-primary to-secondary text-white shadow-glow-primary scale-[1.02]"
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md shadow-blue-500/25 scale-[1.02]"
+                : "text-muted-foreground hover:text-foreground hover:bg-background/70"
             }`}
           >
-            <FileText className="w-4 h-4" />
+            <FileText className="w-4 h-4 transition-transform duration-300" />
             Full Article
           </button>
         </div>
@@ -110,7 +112,7 @@ export const NewsInput = ({ onAnalyze, isProcessing }: NewsInputProps) => {
             placeholder={placeholder}
             disabled={isProcessing}
             rows={isHeadline ? 3 : 8}
-            className="w-full resize-none rounded-xl border-2 border-border bg-background/80 backdrop-blur-sm p-4 text-base focus:border-primary/50 focus:shadow-glow-primary focus:outline-none focus:ring-0 transition-all duration-300 placeholder:text-muted-foreground/50"
+            className="w-full resize-none rounded-xl border-2 border-border bg-background/85 backdrop-blur-sm p-4 text-base focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 focus:shadow-[0_0_24px_rgba(59,130,246,0.28)] focus:outline-none transition-all duration-300 placeholder:text-muted-foreground/50"
           />
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>
@@ -162,18 +164,21 @@ export const NewsInput = ({ onAnalyze, isProcessing }: NewsInputProps) => {
           id="analyze-button"
           onClick={handleAnalyze}
           disabled={isProcessing || !isValid}
-          className="w-full h-14 text-lg font-bold bg-gradient-to-r from-primary via-secondary to-secondary-light hover:from-primary-light hover:via-secondary-light hover:to-secondary-glow transition-all shadow-glow-primary hover:shadow-glow-secondary hover:scale-[1.02] rounded-xl"
+          className="group w-full h-14 text-lg font-bold text-white bg-gradient-to-r from-blue-600 via-cyan-500 to-blue-600 bg-[length:200%_100%] bg-[position:0%_50%] hover:bg-[position:100%_50%] shadow-glow-primary hover:shadow-glow-secondary hover:scale-[1.02] active:scale-[0.99] transition-all duration-500 ease-out rounded-xl disabled:opacity-60 disabled:hover:scale-100"
         >
           {isProcessing ? (
-            <>
-              <Loader2 className="w-6 h-6 mr-2 animate-spin" />
-              Analyzing {isHeadline ? "Headline" : "Article"}...
-            </>
+            <span className="inline-flex items-center gap-3">
+              <span className="relative inline-flex items-center justify-center w-6 h-6">
+                <span className="absolute inset-0 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
+              </span>
+              <span>Analyzing {isHeadline ? "Headline" : "Article"}...</span>
+            </span>
           ) : (
-            <>
-              <Sparkles className="w-6 h-6 mr-2" />
+            <span className="inline-flex items-center">
+              <Sparkles className="w-6 h-6 mr-2 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
               Detect Fake News
-            </>
+            </span>
           )}
         </Button>
       </div>
